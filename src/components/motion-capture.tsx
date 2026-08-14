@@ -5,6 +5,7 @@ import { FaceBlendshapeSolver, FaceSolverResult, FaceMorphWeights } from "@/lib/
 import { buildClip, clipSummary, RecordedFrame } from "@/lib/vmd"
 import { smoothTakeZeroPhase } from "@/lib/filters"
 import type { PoseWorkerRequest, PoseWorkerResponse, PoseWorkerResult } from "@/lib/pose-worker"
+import type { CaptureMode } from "./mode-select"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Camera, Image as ImageIcon, Video, Webcam, Pause, Play, Download, Square } from "lucide-react"
@@ -26,9 +27,13 @@ type InputMode = "image" | "video" | "camera" | null
  * directly from the detection callback and doesn't wait for React. */
 const DEBUG_PREVIEW_INTERVAL_MS = 66
 
+/** Up to two avatars: player 0 (left/main) and player 1 (right, dual mode). */
+const MAX_PLAYERS = 2
+
 export const MotionCapture = ({
   applyPose,
   applyFace,
+  mode,
   modelLoaded,
   onMediaPipeReadyChange,
   resetModel,
@@ -37,19 +42,21 @@ export const MotionCapture = ({
   modelMorphs,
   exportVmd,
 }: {
-  applyPose: (boneStates: BoneState[], tweenMs: number) => void
-  applyFace: (faceResult: FaceSolverResult, tweenMs: number) => void
+  applyPose: (player: number, boneStates: BoneState[], tweenMs: number) => void
+  applyFace: (player: number, faceResult: FaceSolverResult, tweenMs: number) => void
+  /** null = no mode chosen yet (worker can stay single). */
+  mode: CaptureMode | null
   modelLoaded: boolean
   onMediaPipeReadyChange?: (ready: boolean) => void
   resetModel?: () => void
   /** Hands a finished clip to the model, which writes the VMD. The engine owns
    *  the format — the same writer Reze Studio exports through. */
   exportVmd?: (clip: ReturnType<typeof buildClip>) => void
-  // MMD rest-pose world bone positions, keyed by Japanese bone name.
-  restPose?: Record<string, { x: number; y: number; z: number }> | null
-  colliders?: BodyCollider[] | null
-  // Morph names present on the loaded model — resolves blendshape mappings.
-  modelMorphs?: string[] | null
+  // MMD rest-pose world bone positions per player, keyed by Japanese bone name.
+  restPose?: (Record<string, { x: number; y: number; z: number }> | null)[] | null
+  colliders?: (BodyCollider[] | null)[] | null
+  // Morph names present on each loaded model — resolves blendshape mappings.
+  modelMorphs?: (string[] | null)[] | null
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null)
   const imageRef = useRef<HTMLImageElement>(null)
@@ -63,8 +70,9 @@ export const MotionCapture = ({
   const [currentImage, setCurrentImage] = useState<string>("/4.png")
   const [videoSrc, setVideoSrc] = useState<string>("/Stellar (스텔라) - Vibrato (떨려요)- DANCE COVER.mp4")
   const [lastMedia, setLastMedia] = useState<"IMAGE" | "VIDEO">("VIDEO")
-  const solverRef = useRef<Solver>(new Solver())
-  const faceBlendshapeSolverRef = useRef<FaceBlendshapeSolver>(new FaceBlendshapeSolver())
+  /** One Solver per avatar — each carries its own filters/calibration. */
+  const solverRefs = useRef([new Solver(), new Solver()])
+  const faceBlendshapeSolverRefs = useRef([new FaceBlendshapeSolver(), new FaceBlendshapeSolver()])
   const onMediaPipeReadyChangeRef = useRef(onMediaPipeReadyChange)
   useEffect(() => {
     onMediaPipeReadyChangeRef.current = onMediaPipeReadyChange
@@ -96,9 +104,9 @@ export const MotionCapture = ({
   // instead of going down the live path.
   const awaitingRef = useRef<((r: PoseWorkerResult | null) => void) | null>(null)
 
-  // Current pose/face state
-  const currentBoneStatesRef = useRef<BoneState[]>([])
-  const currentMorphWeightsRef = useRef<FaceMorphWeights | null>(null)
+  // Current pose/face state per player
+  const currentBoneStatesRefs = useRef<BoneState[][]>([[], []])
+  const currentMorphWeightsRefs = useRef<(FaceMorphWeights | null)[]>([null, null])
 
   // Custom video controls — replaces native browser chrome to match the panel style.
   const [videoPlaying, setVideoPlaying] = useState(false)
@@ -170,15 +178,24 @@ export const MotionCapture = ({
     }
   }, [])
 
-  // Re-calibrate solver reference directions when a (new) model's rest pose arrives.
+  // Re-calibrate solver reference directions when (a new) model's rest pose arrives.
   useEffect(() => {
-    if (restPose) solverRef.current.calibrate(restPose)
-    if (restPose && colliders) solverRef.current.calibrateColliders(colliders, restPose)
+    if (!restPose) return
+    for (let player = 0; player < MAX_PLAYERS; player++) {
+      if (restPose[player]) solverRefs.current[player].calibrate(restPose[player]!)
+      if (restPose[player] && colliders?.[player]) {
+        solverRefs.current[player].calibrateColliders(colliders[player]!, restPose[player]!)
+      }
+    }
   }, [restPose, colliders])
 
-  // Resolve blendshape→morph mappings against the loaded model's morph list.
+  // Resolve blendshape→morph mappings against each loaded model's morph list.
   useEffect(() => {
-    if (modelMorphs && modelMorphs.length > 0) faceBlendshapeSolverRef.current.configure(modelMorphs)
+    if (!modelMorphs) return
+    for (let player = 0; player < MAX_PLAYERS; player++) {
+      const morphs = modelMorphs[player]
+      if (morphs && morphs.length > 0) faceBlendshapeSolverRefs.current[player].configure(morphs)
+    }
   }, [modelMorphs])
 
   // Hot path: detection result → solve → apply, all through refs — no React
@@ -201,6 +218,12 @@ export const MotionCapture = ({
     inputModeRef.current = inputMode
   }, [inputMode])
 
+  // Worker dual flag follows the chosen mode.
+  const modeRef = useRef<CaptureMode | null>(mode)
+  useEffect(() => {
+    modeRef.current = mode
+  }, [mode])
+
   const lastDebugUpdateRef = useRef(0)
   // Detection results arrive at ~25-35 Hz while the renderer runs at 60 —
   // tween each pose over the measured inter-result interval (EMA, slight
@@ -208,6 +231,36 @@ export const MotionCapture = ({
   // reaching its target early and stepping.
   const lastResultAtRef = useRef(0)
   const resultIntervalEmaRef = useRef(33)
+  /** Run one detection result through player `player`'s solver and apply it to
+   *  that avatar. The solver reads index 0 of each landmark array, so this
+   *  player's data is lifted into a single-person view first — an absent side
+   *  stays an EMPTY array (never `[undefined]`), keeping the solver's length
+   *  guards intact. */
+  const handlePlayerResult = useCallback(
+    (result: PoseWorkerResult, timestampMs: number, player: number, unfiltered: boolean, tweenMs: number) => {
+      if (!modelLoadedRef.current) return
+      const pose0 = result.poseWorldLandmarks[player]
+      const left0 = result.leftHandWorldLandmarks[player]
+      const right0 = result.rightHandWorldLandmarks[player]
+      const playerInput = {
+        poseWorldLandmarks: pose0 ? [pose0] : [],
+        leftHandWorldLandmarks: left0 ? [left0] : [],
+        rightHandWorldLandmarks: right0 ? [right0] : [],
+      }
+      const pose = solverRefs.current[player].solve(playerInput, timestampMs, unfiltered)
+      currentBoneStatesRefs.current[player] = pose
+      applyPoseRef.current(player, pose, unfiltered ? 0 : tweenMs)
+
+      const faceLandmarks = result.faceLandmarks[player]
+      if (faceEnabledRef.current && faceLandmarks) {
+        const faceResult = faceBlendshapeSolverRefs.current[player].solve(faceLandmarks, timestampMs)
+        currentMorphWeightsRefs.current[player] = faceResult.morphWeights
+        applyFaceRef.current(player, faceResult, tweenMs)
+      }
+    },
+    [],
+  )
+
   const handleResult = useCallback((result: PoseWorkerResult, timestampMs: number) => {
     // Throttled React update — feeds only the debug skeleton preview.
     const now = performance.now()
@@ -226,19 +279,14 @@ export const MotionCapture = ({
     const tweenMs = Math.min(100, resultIntervalEmaRef.current * 0.9)
 
     if (!modelLoadedRef.current) return
-
-    const pose = solverRef.current.solve(result, timestampMs, inputModeRef.current === "image")
-    currentBoneStatesRef.current = pose
-    // A still has nothing to tween FROM — easing into it just replays the
-    // previous upload on the way to this one.
-    applyPoseRef.current(pose, inputModeRef.current === "image" ? 0 : tweenMs)
-
-    if (faceEnabledRef.current && result.faceLandmarks?.[0]) {
-      const faceResult = faceBlendshapeSolverRef.current.solve(result.faceLandmarks[0], timestampMs)
-      currentMorphWeightsRef.current = faceResult.morphWeights
-      applyFaceRef.current(faceResult, tweenMs)
+    const unfiltered = inputModeRef.current === "image"
+    const playerCount = modeRef.current === "dual" ? MAX_PLAYERS : 1
+    for (let player = 0; player < playerCount; player++) {
+      if (result.poseWorldLandmarks[player]) {
+        handlePlayerResult(result, timestampMs, player, unfiltered, tweenMs)
+      }
     }
-  }, [])
+  }, [handlePlayerResult])
   const handleResultRef = useRef(handleResult)
   handleResultRef.current = handleResult
   const exportVmdRef = useRef(exportVmd)
@@ -288,7 +336,7 @@ export const MotionCapture = ({
       }
     }
     worker.onerror = (e) => console.error("Failed to initialize pose worker:", e.message)
-    send({ type: "init" })
+    send({ type: "init", dual: mode === "dual" })
 
     let lastVideoTime = -1
     let lastImgSrc = ""
@@ -317,7 +365,11 @@ export const MotionCapture = ({
         pending = true
         pendingSince = now
         createImageBitmap(video)
-          .then((bitmap) => send({ type: "video", bitmap, ts: performance.now(), mediaTs }, [bitmap]))
+          .then((bitmap) =>
+            send({ type: "video", bitmap, ts: performance.now(), mediaTs, dual: modeRef.current === "dual" }, [
+              bitmap,
+            ]),
+          )
           .catch(() => {
             pending = false
           })
@@ -346,7 +398,7 @@ export const MotionCapture = ({
       worker.terminate()
       workerRef.current = null
     }
-  }, [])
+  }, [mode])
 
   // Handle image upload
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -354,10 +406,10 @@ export const MotionCapture = ({
     if (file && file.type.includes("image")) {
       const url = URL.createObjectURL(file)
       resetModel?.()
-      solverRef.current.reset()
-      faceBlendshapeSolverRef.current.reset()
+      for (const s of solverRefs.current) s.reset()
+      for (const f of faceBlendshapeSolverRefs.current) f.reset()
       // Worker messages are FIFO — the mode switch lands before the next frame.
-      workerRef.current?.postMessage({ type: "mode", running: "IMAGE" } satisfies PoseWorkerRequest)
+      workerRef.current?.postMessage({ type: "mode", running: "IMAGE", dual: mode === "dual" } satisfies PoseWorkerRequest)
       // ...and the landmarker forgets the previous still, so this one is solved
       // on its own merits rather than tracked from the last.
       workerRef.current?.postMessage({ type: "reset" } satisfies PoseWorkerRequest)
@@ -374,10 +426,10 @@ export const MotionCapture = ({
     if (file && file.type.includes("video")) {
       const url = URL.createObjectURL(file)
       resetModel?.()
-      solverRef.current.reset()
-      faceBlendshapeSolverRef.current.reset()
+      for (const s of solverRefs.current) s.reset()
+      for (const f of faceBlendshapeSolverRefs.current) f.reset()
       if (lastMedia === "IMAGE") {
-        workerRef.current?.postMessage({ type: "mode", running: "VIDEO" } satisfies PoseWorkerRequest)
+        workerRef.current?.postMessage({ type: "mode", running: "VIDEO", dual: mode === "dual" } satisfies PoseWorkerRequest)
         setCurrentImage("")
       }
       setVideoSrc(url)
@@ -413,13 +465,13 @@ export const MotionCapture = ({
       try {
         stopCurrentInput()
         resetModel?.()
-        solverRef.current.reset()
-      faceBlendshapeSolverRef.current.reset()
+        for (const s of solverRefs.current) s.reset()
+        for (const f of faceBlendshapeSolverRefs.current) f.reset()
         setInputMode("camera")
         setIsStreamActive(true)
 
         if (lastMedia === "IMAGE") {
-          workerRef.current?.postMessage({ type: "mode", running: "VIDEO" } satisfies PoseWorkerRequest)
+          workerRef.current?.postMessage({ type: "mode", running: "VIDEO", dual: mode === "dual" } satisfies PoseWorkerRequest)
         }
 
         const stream = await navigator.mediaDevices.getUserMedia({ video: true })
@@ -453,13 +505,13 @@ export const MotionCapture = ({
    * already on screen. A single-frame motion is how MMD carries a pose.
    */
   const exportPoseVmd = useCallback(() => {
-    const pose = currentBoneStatesRef.current
+    const pose = currentBoneStatesRefs.current[0]
     if (pose.length === 0) return
     const clip = buildClip([
       {
         time: 0,
         boneStates: pose.map((bs) => ({ name: bs.name, rotation: bs.rotation.clone() })),
-        morphWeights: faceEnabledRef.current ? currentMorphWeightsRef.current : null,
+        morphWeights: faceEnabledRef.current ? currentMorphWeightsRefs.current[0] : null,
       },
     ])
     exportVmdRef.current?.(clip)
@@ -526,18 +578,18 @@ export const MotionCapture = ({
         if (cancelRef.current) break
         if (!result?.poseWorldLandmarks[0]) continue
 
-        const pose = solverRef.current.solve(result, t * 1000)
-        currentBoneStatesRef.current = pose
+        const pose = solverRefs.current[0].solve(result, t * 1000)
+        currentBoneStatesRefs.current[0] = pose
         // Applied untweened: the character steps through the take as it converts,
         // which is the progress bar people actually watch.
-        applyPoseRef.current(pose, 0)
+        applyPoseRef.current(0, pose, 0)
 
         let morphWeights: FaceMorphWeights | null = null
         if (faceEnabledRef.current && result.faceLandmarks?.[0]) {
-          const face = faceBlendshapeSolverRef.current.solve(result.faceLandmarks[0], t * 1000)
+          const face = faceBlendshapeSolverRefs.current[0].solve(result.faceLandmarks[0], t * 1000)
           morphWeights = face.morphWeights
-          currentMorphWeightsRef.current = morphWeights
-          applyFaceRef.current(face, 0)
+          currentMorphWeightsRefs.current[0] = morphWeights
+          applyFaceRef.current(0, face, 0)
         }
 
         frames.push({

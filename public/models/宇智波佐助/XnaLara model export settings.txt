@@ -1,0 +1,15 @@
+Root ground:
+ (Move Y axis: 0.01)
+(Scale X and Z axis: 92.00)
+
+L arm:
+(Rotate Z: -11)
+
+R arm:
+(Rotate Z: 11)
+
+L leg thigh:
+(Rotate Z: 10)
+
+R leg thigh:
+(Rotate Z: -10)

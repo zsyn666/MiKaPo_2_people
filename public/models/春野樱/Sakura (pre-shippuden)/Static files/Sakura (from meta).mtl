@@ -1,0 +1,16 @@
+# Created by Metasequoia
+
+newmtl C__Users_Loris_Desktop_sakura__
+Ka 0.60000 0.60000 0.60000
+Kd 0.80000 0.80000 0.80000
+Ks 0.00000 0.00000 0.00000
+Ns 5.00000
+map_Kd ntxr001.png
+
+newmtl Material__2
+Ka 0.60000 0.60000 0.60000
+Kd 0.80000 0.80000 0.80000
+Ks 0.00000 0.00000 0.00000
+Ns 5.00000
+map_Kd ntxr006.png
+

@@ -105,19 +105,19 @@ function DebugScene({ landmarks }: { landmarks: SkeletonLandmarks | null }) {
   useEffect(() => {
     if (!sceneRef.current || !landmarks) return
 
-    drawConnections(landmarks.poseWorldLandmarks[0], HolisticLandmarker.POSE_CONNECTIONS, new Color3(1, 1, 1), "pose")
-    drawConnections(
-      landmarks.leftHandWorldLandmarks[0],
-      HolisticLandmarker.HAND_CONNECTIONS,
-      new Color3(1, 1, 1),
-      "left_hand"
-    )
-    drawConnections(
-      landmarks.rightHandWorldLandmarks[0],
-      HolisticLandmarker.HAND_CONNECTIONS,
-      new Color3(1, 1, 1),
-      "right_hand"
-    )
+    // Dual mode carries up to two people (index 0 = left, 1 = right). Draw each
+    // with its own colour so you can tell who is driving what.
+    const playerColors = [new Color3(1, 1, 1), new Color3(0.4, 0.9, 1)]
+    for (let player = 0; player < 2; player++) {
+      const color = playerColors[player]
+      const pose = landmarks.poseWorldLandmarks[player]
+      const leftHand = landmarks.leftHandWorldLandmarks[player]
+      const rightHand = landmarks.rightHandWorldLandmarks[player]
+      if (!pose) continue
+      drawConnections(pose, HolisticLandmarker.POSE_CONNECTIONS, color, `pose_${player}`)
+      if (leftHand) drawConnections(leftHand, HolisticLandmarker.HAND_CONNECTIONS, color, `left_hand_${player}`)
+      if (rightHand) drawConnections(rightHand, HolisticLandmarker.HAND_CONNECTIONS, color, `right_hand_${player}`)
+    }
   }, [landmarks, drawConnections])
 
   return <canvas ref={canvasRef} className="w-full h-full outline-none"></canvas>

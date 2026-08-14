@@ -1,0 +1,14 @@
+[Info]
+Version = 3
+
+[Effect]
+Obj = none
+Obj[0] = Bump\accessory.fx
+Obj[1] = Bump\body.fx
+Obj[2] = Bump\body.fx
+Obj[3] = Bump\accessory.fx
+Obj[4] = Bump\body.fx
+Obj[5] = Bump\body.fx
+Obj[6] = Bump\eyes mouth.fx
+Obj[7] = Bump\eyes mouth.fx
+
