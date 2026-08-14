@@ -44,6 +44,8 @@ function ModelPicker({
   const [open, setOpen] = useState(false)
   const [hover, setHover] = useState<BundledModel>(value)
   const [imgFailed, setImgFailed] = useState(false)
+  /** Show the preview only while the pointer is over this picker. */
+  const [shown, setShown] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -75,7 +77,12 @@ function ModelPicker({
     ) : null
 
   return (
-    <div ref={ref} className="relative">
+    <div
+      ref={ref}
+      className="relative"
+      onMouseEnter={() => setShown(true)}
+      onMouseLeave={() => setShown(false)}
+    >
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -107,7 +114,7 @@ function ModelPicker({
           ))}
         </div>
       )}
-      {preview !== null && (
+      {preview !== null && shown && (
         <div className="pointer-events-none absolute right-full top-0 z-20 mr-3 hidden h-56 w-40 items-center justify-center rounded-lg border border-white/10 bg-zinc-900/95 p-2 shadow-xl shadow-black/50 md:flex">
           {img(hover)}
           {(!hover.preview || imgFailed) && <span className="text-xs text-white/40">暂无预览</span>}

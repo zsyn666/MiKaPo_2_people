@@ -1,6 +1,6 @@
 # MiKaPo: Real-time MMD Motion Capture
 
-A web-based tool that drives MikuMikuDance (MMD) models — **full body, both hands, and face** — from a webcam, video, or photo in real time. One shot, no offline preprocessing, no multi-pass.
+A web-based tool that drives MikuMikuDance (MMD) models — **full body, both hands, and face** — from a webcam, video, or photo in real time. One shot, no offline preprocessing, no multi-pass. **Single and dual modes**: one person driving one model, or two people in the same frame each driving their own model.
 
 One piece of the **Reze MMD family**, covering the whole MMD workflow on the web:
 
@@ -23,9 +23,7 @@ The hard part isn't detection — it's the transformation. MediaPipe and MMD use
 
 **MiKaPo 4.0** — the point where a capture becomes motion worth keeping.
 
-Up to 3.x this was proof that MMD mocap could run in a browser at all: a pose followed a person, live, and the file it wrote was rotations. 4.0 is about the capture being *right* — the body stands on the ground, joints bend the way joints bend, the model's own geometry keeps limbs out of itself, and a bad frame of detection is refused rather than displayed.
-
-- **The body is placed, not just posed** — `センター` carries a height and the leg IK bones carry positions, so crouches, level changes and weight drops survive into the file. Placement is exact rather than inferred: both legs are walked forward from the hips, and the body is dropped until the **lower** foot rests at the height it rests at in the model's own bind pose. Taking the lower foot is what makes a raised leg safe — a standing split measures against the standing foot, with no floor assumption and no contact detection to misfire. What it cannot do is leave the ground: both feet airborne is indistinguishable from standing in hip-centred landmarks
+Up to 3.x this was proof that MMD mocap could run in a browser at all: a pose followed a person, live, and the file it wrote was rotations. 4.0 is about the capture being *right* — the body stands on the ground, joints bend the way joints bend, the model's own geometry keeps limbs out of itself, and a bad frame of detection is refused rather than displayed.- **The body is placed, not just posed** — `センター` carries a height and the leg IK bones carry positions, so crouches, level changes and weight drops survive into the file. Placement is exact rather than inferred: both legs are walked forward from the hips, and the body is dropped until the **lower** foot rests at the height it rests at in the model's own bind pose. Taking the lower foot is what makes a raised leg safe — a standing split measures against the standing foot, with no floor assumption and no contact detection to misfire. What it cannot do is leave the ground: both feet airborne is indistinguishable from standing in hip-centred landmarks
 - **Exports are native MMD leg rigs** — `足ＩＫ` tracks come from the solved chain and leg IK is switched on in the file, so a motion is editable the way MMD users expect instead of FK a player has to be told not to override
 - **The shoulder carries its share** — the bone table hung `腕` straight off `上半身`, so the clavicle never moved and the humerus performed every raise alone, which is anatomically impossible past about 30° and looked it. Anatomy splits elevation roughly 2:1, so the clavicle now takes a share of the arm's rotation and the arm gives back exactly that much — the arm still points where the landmarks put it, only the joint that bends changes
 - **穿模 answered with the model's own rigid bodies** — an MMD model already carries its author's approximation of the character as physics capsules. MMD never tests those against each other (bone-following statics, so the broadphase drops the pairs), which is exactly how a hand ends up inside a chest. The solver reads them as clearance volume and swings the shoulder just past contact, rotation only
@@ -35,6 +33,15 @@ Up to 3.x this was proof that MMD mocap could run in a browser at all: a pose fo
 - **Stills are stills** — the landmarker's graph is reset between images and the pose is applied unfiltered and untweened, so a second upload is its own pose rather than a transition out of the first
 - **Grounding holds rather than guesses** — placement is a standing-pose idea, so once the torso leaves vertical (rolling, lying, floor work) the body keeps its last height instead of being hauled around by legs waving in the air. Monocular landmarks do not say how far a lying body dropped; a pose placed imperfectly is forgivable, one that bounces is not
 - **No tuning panel** — the filter constants are the solver's business
+
+**MiKaPo 5.0** — single and dual capture in one page.
+
+- **Pick a mode at startup** — 单人模式 (one person, one model) or 双人模式 (two people side by side, each driving their own model). Switching rebuilds the scene, models, and detection graph.
+- **Per-side model picker** — at mode selection you choose which bundled model drives each side. Single mode picks one model; dual mode picks a left and a right model independently. Hover an option to preview it before committing.
+- **38 bundled models** — the picker ships with 蝙蝠侠, 超人, 春野樱 (12 costumes), 大蛇丸, 钢铁侠, 美国队长, 塞尔凯特, 赛罗 (plus 7 赛罗全形态 forms), 闪电侠, 死侍, 小丑女, 宇智波佐助 (7 forms), 蜘蛛侠 and more. Previews are rendered with reze-engine and baked into `/models/_previews`.
+- **Two people, two skeletons, one stream** — in dual mode the frame is split left/right and each half runs its own MediaPipe HolisticLandmarker, so two people in one camera stream each drive their own model. Left model is driven by the left half, right by the right half. Solver, calibration, colliders, and blendshape mappings are all per-avatar.
+- **Upload per side** — "Use Your Model" picks which avatar a PMX folder replaces (left/right toggle in dual mode), and re-calibrates that side only.
+- **Offline conversion stays single** — video/image → VMD still exports one avatar's take; dual capture is a real-time feature.
 
 **MiKaPo 3.2** — capture quality: the export reads the whole take, hands stop inventing poses, and the model's own body keeps limbs out of it.
 
@@ -70,34 +77,52 @@ Up to 3.x this was proof that MMD mocap could run in a browser at all: a pose fo
 ![](./screenshots/3.webp)
 ![](./screenshots/4.webp)
 
-Demo model: 深空之眼 - 裁暗之锋·塞尔凯特
+Demo models: 强力日冕赛罗 (single mode default), 赛罗 + 塞尔凯特 (dual mode defaults) — 38 bundled models across 14 characters, all selectable at startup.
 
 ## Features
 
-- **Holistic capture** — body pose, both hands (21 points each), and face all run through one MediaPipe HolisticLandmarker pass
+- **Single & dual capture modes** — one person driving one model, or two people in the same frame each driving their own model
+- **Per-side model picker** — choose the bundled model for each avatar at startup, with hover previews; 38 bundled MMD models across 14 characters
+- **Holistic capture** — body pose, both hands (21 points each), and face all run through one MediaPipe HolisticLandmarker pass (two in dual mode, one per half-frame)
 - **Body & hands → MMD bones** — 33-point pose drives upper/lower body, arms, legs, and per-finger phalanges; forearm twist via swing-twist decomposition
 - **Face → MMD morphs** — face blendshapes convert directly to native MMD morph weights (`まばたき`, `あ`, `ワ`, `ウィンク`, `ウィンク右`); eye gaze drives `左目` / `右目` bones
 - **Per-model calibration** — reference directions derived from each loaded MMD's rest pose at load time, so swapping models works without a config file
 - **Three input modes** — webcam (live), uploaded video, single image
-- **Custom model upload** — drop a PMX folder to swap the default avatar
+- **Custom model upload** — drop a PMX folder to swap an avatar (pick which side in dual mode)
 - **VMD export** — record live capture to a standard MMD `.vmd` motion file (30fps)
 - **WebGPU rendering** via [Reze Engine](https://github.com/AmyangXYZ/reze-engine)
 
 ## Stack
 
-- **Detection** — [MediaPipe HolisticLandmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/holistic_landmarker), running in a Web Worker
+- **Detection** — [MediaPipe HolisticLandmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/holistic_landmarker), running in a Web Worker (two instances in dual mode, one per half-frame)
 - **Renderer** — [Reze Engine](https://github.com/AmyangXYZ/reze-engine) (custom WebGPU MMD)
 - **Framework** — [Next.js 15](https://nextjs.org/)
 - **UI** — Tailwind v4 + shadcn/ui
+- **Package manager** — [pnpm](https://pnpm.io/)
 
 ## Run locally
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Then open [http://localhost:4000](http://localhost:4000).
+
+For HTTPS on the local network (needed for camera access over LAN), generate a self-signed cert once, then use the `dev:https` script:
+
+```bash
+pnpm exec tsx scripts/gen-cert.mjs   # writes .next/cert/cert.pem + key.pem
+pnpm run dev:https                   # https://192.168.1.7:4430 → http://localhost:4000
+```
+
+> `dev:https` binds a hostname baked into the generated cert — edit `package.json`'s `dev:https` script and `scripts/gen-cert.mjs` if your machine's LAN IP differs.
+
+## Using dual mode
+
+1. On startup pick **双人模式** and choose a model for each side (hover an option to preview it).
+2. Face the camera so one person stands in the **left half** of the frame and another in the **right half** — each half drives the model on its own side.
+3. The camera orbits the midpoint of both models; "Use Your Model" replaces the side selected by the 左/右 toggle.
 
 ## How the solver works
 
