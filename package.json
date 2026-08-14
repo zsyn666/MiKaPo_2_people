@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack -p 4000",
+    "dev:https": "concurrently \"pnpm dev\" \"npx local-ssl-proxy --source 4430 --target 4000 --hostname 192.168.1.7 --cert .next/cert/cert.pem --key .next/cert/key.pem\"",
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "next lint"
@@ -36,10 +37,14 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "concurrently": "^10.0.4",
     "eslint": "^9",
     "eslint-config-next": "15.3.4",
+    "local-ssl-proxy": "^2.0.5",
+    "selfsigned": "^5.5.0",
     "string-replace-loader": "^3.2.0",
     "tailwindcss": "^4",
+    "tsx": "^4.23.12",
     "tw-animate-css": "^1.3.4",
     "typescript": "^5"
   }

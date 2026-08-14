@@ -35,7 +35,7 @@ const DEFAULT_MODEL_KEY = "mikapo"
 const NO = ["false", "0", "off", "no"]
 const USE_DEFAULT_ASSETS = !NO.includes((process.env.NEXT_PUBLIC_USE_DEFAULT_ASSETS ?? "").trim().toLowerCase())
 
-/** Style-group hints for the bundled 塞尔凯特 PMX (exact material names). Fed to
+/** Style-group hints for the bundled 闪耀赛罗 PMX (exact material names). Fed to
  *  `engine.autoStyleGroups` as overrides: these win, then the engine's built-in
  *  JP/CN/EN name hints fill in anything else — so an arbitrary standard MMD
  *  upload still auto-styles even though we only enumerate the default model here. */
@@ -182,7 +182,7 @@ export default function MainScene() {
 
         const genBeforeDefault = loadGenerationRef.current
         try {
-          const model = await engine.loadModel(DEFAULT_MODEL_KEY, "/models/塞尔凯特/塞尔凯特.pmx")
+          const model = await engine.loadModel(DEFAULT_MODEL_KEY, "/models/赛罗/強力日冕赛罗.pmx")
           if (genBeforeDefault !== loadGenerationRef.current) {
             try {
               engine.removeModel(DEFAULT_MODEL_KEY)
