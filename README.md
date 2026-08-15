@@ -1,6 +1,16 @@
 # MiKaPo: Real-time MMD Motion Capture
 
+> **Live demo:** [https://mikapo.zsyn666.uno](https://mikapo.zsyn666.uno)
+
+![](./screenshots/01.png)
+*主页 — 单人 / 双人模式选择与模型选择*
+
+![](./screenshots/02.jpg)
+*双人演示 — 左右两人分别驱动各自的模型*
+
 A web-based tool that drives MikuMikuDance (MMD) models — **full body, both hands, and face** — from a webcam, video, or photo in real time. One shot, no offline preprocessing, no multi-pass. **Single and dual modes**: one person driving one model, or two people in the same frame each driving their own model.
+
+This branch (`dual-player`) is focused on the **dual-person capture feature** — two people in the same camera frame each drive their own MMD model, with a per-side model picker at startup.
 
 One piece of the **Reze MMD family**, covering the whole MMD workflow on the web:
 
